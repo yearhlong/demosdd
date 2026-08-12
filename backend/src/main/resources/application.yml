@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: gov-enterprise-blacklist
+  datasource:
+    url: jdbc:h2:file:./data/blacklist;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+
+server:
+  port: 8080
+
+logging:
+  level:
+    com.demosdd.blacklist: INFO

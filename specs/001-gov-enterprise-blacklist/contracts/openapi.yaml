@@ -1,0 +1,385 @@
+openapi: 3.0.3
+info:
+  title: Gov Enterprise Blacklist API
+  description: REST API for government/enterprise blacklist CRUD (v1).
+  version: 1.0.0
+  x-api-version: "1.0.0"
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: blacklist
+    description: Blacklist entry operations
+
+paths:
+  /api/v1/gov-enterprise-blacklist:
+    get:
+      tags: [blacklist]
+      summary: List active blacklist entries
+      operationId: listBlacklistEntries
+      security:
+        - basicAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: keyword
+          in: query
+          description: Search br_number or reason (partial match)
+          schema:
+            type: string
+        - name: blacklistType
+          in: query
+          schema:
+            $ref: "#/components/schemas/BlacklistTypeCode"
+        - name: sort
+          in: query
+          description: "Sort field and direction, e.g. operatedAt,desc"
+          schema:
+            type: string
+            default: operatedAt,desc
+      responses:
+        "200":
+          description: Paginated list of active entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePageBlacklistEntry"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+    post:
+      tags: [blacklist]
+      summary: Create a blacklist entry
+      operationId: createBlacklistEntry
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBlacklistRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseBlacklistEntry"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/DuplicateEntry"
+
+  /api/v1/gov-enterprise-blacklist/{id}:
+    put:
+      tags: [blacklist]
+      summary: Update a blacklist entry
+      operationId: updateBlacklistEntry
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBlacklistRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseBlacklistEntry"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+    delete:
+      tags: [blacklist]
+      summary: Logically delete a blacklist entry
+      operationId: deleteBlacklistEntry
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      responses:
+        "200":
+          description: Logically deleted (status INACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseVoid"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+
+  parameters:
+    EntryId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  responses:
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseError"
+          example:
+            success: false
+            data: null
+            error:
+              code: VALIDATION_ERROR
+              message: "BR number format invalid"
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseError"
+          example:
+            success: false
+            data: null
+            error:
+              code: FORBIDDEN
+              message: "Access denied"
+    NotFound:
+      description: Entry not found or inactive
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseError"
+          example:
+            success: false
+            data: null
+            error:
+              code: NOT_FOUND
+              message: "Record not found or inactive"
+    DuplicateEntry:
+      description: Duplicate active BR + type combination
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseError"
+          example:
+            success: false
+            data: null
+            error:
+              code: DUPLICATE_ENTRY
+              message: "Active record already exists for this BR number and type"
+    Conflict:
+      description: Optimistic lock conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseError"
+          example:
+            success: false
+            data: null
+            error:
+              code: CONFLICT
+              message: "Record was modified by another user"
+
+  schemas:
+    BlacklistTypeCode:
+      type: string
+      enum:
+        - ARREARS_MALICIOUS
+        - COMPLAINT
+        - FRAUD
+        - OTHER
+
+    BlacklistEntry:
+      type: object
+      required:
+        - id
+        - brNumber
+        - blacklistType
+        - blacklistTypeLabel
+        - reason
+        - status
+        - operator
+        - operatedAt
+        - version
+      properties:
+        id:
+          type: integer
+          format: int64
+        brNumber:
+          type: string
+          example: "12345678"
+        blacklistType:
+          $ref: "#/components/schemas/BlacklistTypeCode"
+        blacklistTypeLabel:
+          type: string
+          example: "投诉"
+        reason:
+          type: string
+        remark:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        operator:
+          type: string
+        operatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+
+    CreateBlacklistRequest:
+      type: object
+      required:
+        - brNumber
+        - blacklistType
+        - reason
+      properties:
+        brNumber:
+          type: string
+          minLength: 8
+          maxLength: 20
+        blacklistType:
+          $ref: "#/components/schemas/BlacklistTypeCode"
+        reason:
+          type: string
+          maxLength: 500
+        remark:
+          type: string
+          maxLength: 1000
+          nullable: true
+
+    UpdateBlacklistRequest:
+      type: object
+      required:
+        - blacklistType
+        - reason
+        - version
+      properties:
+        blacklistType:
+          $ref: "#/components/schemas/BlacklistTypeCode"
+        reason:
+          type: string
+          maxLength: 500
+        remark:
+          type: string
+          maxLength: 1000
+          nullable: true
+        version:
+          type: integer
+          format: int64
+          description: Optimistic lock version from GET/list response
+
+    PageBlacklistEntry:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlacklistEntry"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    ApiResponseBlacklistEntry:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/BlacklistEntry"
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+
+    ApiResponsePageBlacklistEntry:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/PageBlacklistEntry"
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+
+    ApiResponseVoid:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          nullable: true
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+
+    ApiResponseError:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+          example: false
+        data:
+          nullable: true
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - DUPLICATE_ENTRY
+            - NOT_FOUND
+            - FORBIDDEN
+            - CONFLICT
+        message:
+          type: string
